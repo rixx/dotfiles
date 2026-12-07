@@ -32,4 +32,6 @@ send2-hook '~A' 'set from = r@rixx.de; set hostname = rixx.de'
 send2-hook '~A' 'set smtp_url = "smtps://rixx@mail.rixx.de"; set smtp_pass = $my_smtp_pass_rixx'
 send2-hook '~f rixx@ccc\.de' 'set smtp_url = "smtp://rixx@mail.ccc.de:587"; set smtp_pass = $my_smtp_pass_ccc'
 set ssl_force_tls = yes              # There is no life without TLS
+# GnuTLS priority string: post-quantum hybrid key exchange first, classical groups as fallback
+set ssl_ciphers = "NORMAL:-GROUP-ALL:+GROUP-X25519-MLKEM768:+GROUP-X25519:+GROUP-SECP256R1:+GROUP-SECP384R1:+GROUP-SECP521R1:+GROUP-FFDHE2048:+GROUP-FFDHE3072"
 set use_from = yes                   # Use the value in $from
