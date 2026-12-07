@@ -17,3 +17,15 @@
 21 21 * * * sudo /usr/bin/updatedb
 # Update list of installed packages once a day
 22 22 * * * /home/rixx/.config/dotfiles/bin/,update-package-list
+
+### Weekly jobs
+# Prune unused uv cache entries
+30 12 * * 0 /usr/bin/uv cache prune --quiet
+# Keep only the newest built package per AUR package
+31 12 * * 0 for d in /home/rixx/.cache/yay/*/; do /usr/bin/paccache -qrk1 -c "$d"; done
+# Remove dangling docker images
+32 12 * * 0 /usr/bin/docker image prune --force > /dev/null
+# Remove pip build environments left behind by failed builds
+33 12 * * 0 /usr/bin/find /home/rixx/.cache/python/tmp -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
+# Remove gh-notif-clear backups older than 30 days
+34 12 * * 0 /usr/bin/find /home/rixx/.cache/gh-notif-clear -type f -mtime +30 -delete
