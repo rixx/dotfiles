@@ -229,9 +229,8 @@ def main():
         say(f"no notifications for {args.repo}")
         return 0
 
-    backup = write_backup(args.repo, notifications)
     scope = "notifications" if args.all else "unread notifications"
-    say(f"{args.repo}: {len(notifications)} {scope}, backed up to {backup}")
+    say(f"{args.repo}: {len(notifications)} {scope}")
     say(f"role {args.role}\n")
 
     subjects = fetch_subjects(notifications)
@@ -257,6 +256,11 @@ def main():
         say("re-run with --apply to mark them as done")
         return 0
 
+    if not to_clear:
+        say(f"nothing to mark done, kept {kept}{suffix}")
+        return 0
+
+    say(f"backed up to {write_backup(args.repo, notifications)}")
     failures = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         for notification, error in zip(

@@ -224,20 +224,20 @@ def mnemonic(ip):
 
 
 def otx_key():
-    """OTX API key from $OTX_API_KEY, else from `pass show web/alienvault.com`."""
+    """OTX API key from $OTX_API_KEY, else from the field API-Key of vault item alienvault.com."""
     key = os.environ.get("OTX_API_KEY")
     if key:
         return key.strip()
     try:
         proc = subprocess.run(
-            ["pass", "show", "web/alienvault.com"],
+            ["vw-get", "alienvault.com", "API-Key"],
             capture_output=True, text=True, timeout=10,
         )
     except (FileNotFoundError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
-    m = re.search(r"api key:\s*([0-9a-fA-F]{32,})", proc.stdout, re.IGNORECASE)
+    m = re.fullmatch(r"\s*([0-9a-fA-F]{32,})\s*", proc.stdout)
     return m.group(1) if m else None
 
 
@@ -280,7 +280,7 @@ def main():
         epilog=(
             "optional credentials (unlock extra sources):\n"
             "  OTX_API_KEY                        AlienVault OTX; else read from\n"
-            "                                     `pass show web/alienvault.com`\n"
+            "                                     `vw-get alienvault.com API-Key`\n"
             "  CENSYS_TOKEN                       Censys Platform token, or\n"
             "  CENSYS_API_ID + CENSYS_API_SECRET  legacy Censys Search API"
         ),

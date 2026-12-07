@@ -1,24 +1,40 @@
 #!/bin/sh
 # Route audio to an HDMI/DP output. Called from kanshi profiles.
-# Usage: ,hdmi-audio [profile]
-#   profile: hdmi-stereo (first port), hdmi-stereo-extra2 (third port), ...
+# Usage: ,hdmi-audio [monitor]
+#   monitor: model name as the audio port reports it (BE249, T24i-2L, ...),
+#            see device.product.name in `pactl list cards`.
 #   no argument: first port with a display attached.
+# The port a monitor lands on changes between boots, so look it up by name.
 # Waits for the port to become available: the ALSA jack lags the DRM hotplug.
 card=alsa_card.pci-0000_c1_00.1
-want=$1
+
+find_profile() {
+    LC_ALL=C pactl list cards | awk -v card="$card" -v want="$1" '
+        /^Card #/ { in_card = 0 }
+        $1 == "Name:" && $2 == card { in_card = 1 }
+        !in_card { next }
+        /^[ \t]+hdmi-output-[0-9]+:/ { name = ""; avail = /, available\)$/ }
+        /device\.product\.name = "/ {
+            name = $0
+            sub(/^[^"]*"/, "", name)
+            sub(/"$/, "", name)
+        }
+        /Part of profile\(s\):/ {
+            if (!avail || (want != "" && name != want)) next
+            n = split($0, parts, /[ ,]+/)
+            for (i = 1; i <= n; i++)
+                if (parts[i] ~ /^output:hdmi-stereo(-extra[0-9]+)?$/) {
+                    print substr(parts[i], 8)
+                    exit
+                }
+        }'
+}
+
 for _ in $(seq 20); do
-    avail=$(pactl list cards \
-        | sed -n "/Name: $card/,/Active Profile/p" \
-        | grep -E '^\s+output:hdmi-stereo(-extra[0-9])?: .*available: yes' \
-        | sed 's/^\s*output:\([^:]*\):.*/\1/')
-    if [ -n "$1" ]; then
-        echo "$avail" | grep -qx "$want" && break
-    else
-        want=$(echo "$avail" | sed -n 1p)
-        [ -n "$want" ] && break
-    fi
+    profile=$(find_profile "$1")
+    [ -n "$profile" ] && break
     sleep 0.5
 done
-[ -n "$want" ] || exit 1
-pactl set-card-profile "$card" "output:$want"
-pactl set-default-sink "alsa_output.pci-0000_c1_00.1.$want"
+[ -n "$profile" ] || exit 1
+pactl set-card-profile "$card" "output:$profile"
+pactl set-default-sink "alsa_output.pci-0000_c1_00.1.$profile"

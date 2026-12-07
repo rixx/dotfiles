@@ -11,6 +11,8 @@ STORAGE_BASE_DIR="$HOME/doc/finance/kontoauszuege"
 # Where pattern_type can be:
 # - "prefix" (or omitted): matches files starting with prefix (like prefix*.csv)
 # - "suffix": matches files with date first, then account (like *suffix.csv)
+# - "contains": matches the pattern anywhere in the name; FYRST puts the
+#   account number mid-name in both CSVs (213_0921999) and PDFs (2130921999)
 BANK_ACCOUNTS=(
   "1505:triodos:prefix"
   "505:triodos:prefix"
@@ -19,6 +21,7 @@ BANK_ACCOUNTS=(
   "5512:bbbank:prefix"
   "Umsaetze_DE196:bbbank:prefix"
   "3694:dkb:suffix"
+  "0921999:fyrst:contains"
 )
 
 # Process files
@@ -33,6 +36,9 @@ for account in "${BANK_ACCOUNTS[@]}"; do
   if [ "$pattern_type" = "suffix" ]; then
     csv_pattern="$DOWNLOADS_DIR/*$pattern.csv"
     pdf_pattern="$DOWNLOADS_DIR/*$pattern.pdf"
+  elif [ "$pattern_type" = "contains" ]; then
+    csv_pattern="$DOWNLOADS_DIR/*$pattern*.csv"
+    pdf_pattern="$DOWNLOADS_DIR/*$pattern*.pdf"
   else
     csv_pattern="$DOWNLOADS_DIR/$pattern*.csv"
     pdf_pattern="$DOWNLOADS_DIR/$pattern*.pdf"

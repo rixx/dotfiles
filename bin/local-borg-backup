@@ -2,9 +2,10 @@
 
 set -e
 
-# pass is not in the crontab's environment, so point it at the store explicitly
-export PASSWORD_STORE_DIR="${PASSWORD_STORE_DIR:-$HOME/.local/share/password-store}"
-export BORG_PASSCOMMAND='pass show server/cord/borgbackup'
+# cron sets neither; without them rbw misses its agent and the keyring.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+export BORG_PASSCOMMAND="$HOME/.config/dotfiles/bin/vw-get 'server/cord/cord borg backup'"
 export BORG_REPO=/backup/$(hostname)
 
 # some helpers and error handling:
@@ -28,6 +29,9 @@ backup_exit=0
     --exclude '*/vendor/bundle'     \
     --exclude '*/edgeportal-backend/volumes' \
     --exclude '*/Anki2/addons21'    \
+    --exclude '*/favicons.sqlite*'  \
+    --exclude '*/storage/default/moz-extension+++18d7561e-1a3e-4001-8c07-79ff0f85a81e*' \
+    --exclude '*/pretalx.log*'      \
     ::'{hostname}-{now}'        \
     ~/.claude                                   \
     ~/.local/share/Anki2                        \

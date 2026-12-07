@@ -1,0 +1,45 @@
+#!/usr/bin/python3 -I
+# vw-get FOLDER/NAME [FIELD]: print one Vaultwarden value via rbw, matched exactly.
+# Lesson: rbw get --folder/NEEDLE match by substring and URI, so resolve the id first.
+import re
+import subprocess
+import sys
+
+RBW = "/usr/bin/rbw"
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def die(msg):
+    print(f"vw-get: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def rbw(*args):
+    result = subprocess.run([RBW, *args], stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode:
+        err = result.stderr.decode(errors="replace").strip().splitlines()
+        die(f"rbw {args[0]} failed for {sys.argv[1]}: {err[-1] if err else result.returncode}")
+    return result.stdout
+
+
+if not 2 <= len(sys.argv) <= 3:
+    die("usage: vw-get FOLDER/NAME [username|notes|totp|uris]")
+path = sys.argv[1]
+if "\t" in path or "\n" in path:
+    die("path contains a tab or newline")
+folder, _, name = path.rpartition("/")
+
+ids = []
+for line in rbw("list", "--fields", "id,folder,name").decode().split("\n")[:-1]:
+    fields = line.split("\t")
+    if len(fields) != 3 or not UUID.fullmatch(fields[0]):
+        die(f"unparseable rbw list line while looking up {path}")
+    if fields[1] == folder and fields[2] == name:
+        ids.append(fields[0])
+if len(ids) != 1:
+    die(f"{len(ids)} entries match {path}, need exactly one" if ids else f"no entry {path}")
+
+value = rbw("get", ids[0], *(["--field", sys.argv[2]] if len(sys.argv) == 3 else []))
+if not value.strip(b"\n"):
+    die(f"empty {sys.argv[2] if len(sys.argv) == 3 else 'password'} for {path}")
+sys.stdout.buffer.write(value)

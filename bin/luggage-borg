@@ -6,8 +6,7 @@
 
 set -e
 
-export PASSWORD_STORE_DIR="${PASSWORD_STORE_DIR:-$HOME/.local/share/password-store}"
-export BORG_PASSCOMMAND='sh -c "pass show server/luggage/cord | sed -n 1p"'
+export BORG_PASSCOMMAND="$HOME/.config/dotfiles/bin/vw-get 'server/luggage/cord @ luggage'"
 export BORG_RSH="ssh -i $HOME/.ssh/luggage-backup_ed25519 -o BatchMode=yes -o ConnectTimeout=20"
 export BORG_REPO=ssh://u660368-sub8@luggage.rixx.de:23/./cord
 

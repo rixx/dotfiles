@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# pinentry for rbw: answers the master-password prompt at unlock and login
+# from the GNOME keyring, passes every other prompt to the real pinentry.
+# Relies on rbw sending all commands and closing stdin before it reads.
+import os
+import subprocess
+import sys
+
+REAL_PINENTRY = "/usr/bin/pinentry-gtk"
+APPLICATION = "rbw"
+
+
+def escape(data):
+    return b"".join(
+        b"%%%02X" % c if c == 0x25 or c < 0x20 or c == 0x7F else bytes([c])
+        for c in data
+    )
+
+
+def main():
+    data = sys.stdin.buffer.read()
+    name = os.environ.get("RBW_PROFILE")
+    profile = f"rbw-{name}" if name else "rbw"
+    unlock = f"Unlock the local database for '{profile}'".encode()
+    # Exact sequence: a retry adds SETERROR, every other prompt differs.
+    cmds = data.split(b"\n")
+    if (
+        cmds[:2] == [b"SETTITLE rbw", b"SETPROMPT Master Password"]
+        and cmds[3:] == [b"GETPIN", b""]
+        and (
+            cmds[2] == b"SETDESC " + escape(unlock)
+            or cmds[2].startswith(b"SETDESC Log in to ")
+        )
+    ):
+        found = subprocess.run(
+            ["/usr/bin/secret-tool", "lookup", "application", APPLICATION,
+             "profile", profile, "type", "master_password"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False,
+        )
+        if found.returncode == 0 and found.stdout:
+            sys.stdout.buffer.write(
+                b"OK\n" * 4 + b"D " + escape(found.stdout) + b"\nOK\n"
+            )
+            return
+    read, write = os.pipe()
+    os.write(write, data)
+    os.close(write)
+    os.dup2(read, 0)
+    os.close(read)
+    os.execv(REAL_PINENTRY, [REAL_PINENTRY, *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    main()

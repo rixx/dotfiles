@@ -51,6 +51,7 @@ PLUGIN_PATHS = [
     "src/local/pretalx-com",
     "src/local/pretalx-broadcast-tools",
     "src/local/pretalx-downstream",
+    "src/local/pretalx-exporter-schedule2",
     "src/local/pretalx-fontpack-free",
     "src/local/pretalx-friendlycaptcha",
     "src/local/pretalx-halfnarp",
