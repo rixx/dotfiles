@@ -1,0 +1,57 @@
+# Based on Arch's rbw PKGBUILD. Commit audited 2026-12-07, see wiki infra:vaultwarden migration.
+
+pkgname=rbw-ng
+pkgver=1.20.0
+pkgrel=1
+_commit=de1da33abc309c9d4b8547018a3378247736a886
+pkgdesc='Unofficial Bitwarden CLI, a maintained continuation of rbw'
+arch=(x86_64)
+url='https://github.com/TimotheFCN/rbw-ng'
+license=(MIT)
+depends=(
+  glibc
+  libgcc
+  pinentry
+)
+makedepends=(
+  git
+  rust
+)
+provides=(rbw)
+conflicts=(rbw)
+options=(!lto)
+source=("$pkgname::git+https://github.com/TimotheFCN/rbw-ng.git#commit=$_commit")
+sha512sums=('63d3e76862ab63d00eb08b6be529737b9942a1ecb527e44f54c42daf7c069654bd6d4d05edda7361caa3880bedd27ba780c360345fd7711179eee2a44e4bee28')
+b2sums=('4466ae43d1faa17f773f7459fb091694330bc64503faf570944aac662b8cbc3cb332912dd2427dfd1997cda58fc75ffac76d4d5bbda56551ae359cd4351d055f')
+
+prepare() {
+  cd "$pkgname"
+  if [[ $(git rev-parse HEAD) != "$_commit" ]]; then
+    echo "HEAD is $(git rev-parse HEAD), expected $_commit" >&2
+    return 1
+  fi
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgname"
+  cargo build --frozen --release
+
+  for completion in bash elvish fish nushell zsh; do
+    target/release/rbw gen-completions "$completion" > "$completion-completions"
+  done
+}
+
+# No check(): the test suite was not audited.
+
+package() {
+  cd "$pkgname"
+  install -vDm755 -t "$pkgdir/usr/bin" target/release/rbw{,-agent}
+  install -vDm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+  install -vDm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md CHANGELOG.md
+  install -vDm644 bash-completions "$pkgdir/usr/share/bash-completion/completions/rbw"
+  install -vDm644 elvish-completions "$pkgdir/usr/share/elvish/lib/rbw.elv"
+  install -vDm644 fish-completions "$pkgdir/usr/share/fish/vendor_completions.d/rbw.fish"
+  install -vDm644 nushell-completions "$pkgdir/usr/share/nushell/vendor/autoload/rbw.nu"
+  install -vDm644 zsh-completions "$pkgdir/usr/share/zsh/site-functions/_rbw"
+}

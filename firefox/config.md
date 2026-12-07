@@ -20,12 +20,8 @@
 - Kagi
   Settings: run in private windows
   https://addons.mozilla.org/en-US/firefox/addon/kagi-search-for-firefox/
-- PassFF
-  Settings: run in private windows
-  Settings: Ctrl-y, Handle HTTP, Enter key fills, Shift-enter is goto, fill, submit, Ctrl-enter is goto fill sumbit in
-  new tab, try to auto-fill login forms, do NOT auto submit, exclude feeds.rixx.de/i/, warn about phishing, url field
-  names url,http, default password length 32, do not show a status bar, list directories first
-  https://addons.mozilla.org/en-US/firefox/addon/passff/
+- Bitwarden, self-hosted server https://passwords.rixx.de (Vaultwarden)
+  https://addons.mozilla.org/en-US/firefox/addon/bitwarden-password-manager/
 - Reddit Enhancement Suite: makes reddit usable
   Allow in anonymous.
   https://addons.mozilla.org/en-US/firefox/addon/reddit-enhancement-suite/

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Vaultwarden launcher via rbw. Fetches by item id: `rbw get NAME --folder F` is a fuzzy search.
+set -uo pipefail
+
+clear_after=45
+rasi=~/.config/rofi/config/pass.rasi
+help='Enter/Alt+Return: type password · Alt+a: user Tab password · Alt+n: type user · Alt+P: copy password · Alt+N: copy user · Alt+C: copy notes · Alt+U: open URL'
+
+fail() {
+	printf '%s\n' "$1" >&2
+	notify-send -a rofi-vw -u critical "$1"
+	exit 1
+}
+
+# fetch VAR [rbw get options]: value without rbw's trailing newline; secrets stay out of argv
+fetch() {
+	local _out
+	_out=$(rbw get "$id" "${@:2}" && printf x) || fail "rbw get failed for $label"
+	_out=${_out%x}
+	printf -v "$1" '%s' "${_out%$'\n'}"
+}
+
+type_text() {
+	printf '%s' "$1" | wtype -d 12 - || fail "wtype failed"
+}
+
+copy() {
+	local hash
+	printf '%s' "$1" | wl-copy --sensitive || fail "wl-copy failed"
+	hash=$(printf '%s' "$1" | sha256sum)
+	(
+		sleep "$clear_after"
+		[[ $(wl-paste -n 2>/dev/null | sha256sum) == "$hash" ]] && wl-copy --clear
+	) >/dev/null 2>&1 &
+	notify-send -a rofi-vw "Copied $2 of $label, clears in ${clear_after}s"
+}
+
+password() {
+	fetch pass
+	[[ -n $pass ]] && return
+	printf '%s\n' 'Copy notes' |
+		rofi -dmenu -no-custom -config "$rasi" -p "$label" -mesg 'No password, the content is in the notes.' >/dev/null || exit 0
+	fetch notes --field notes
+	copy "$notes" notes
+	exit 0
+}
+
+username() {
+	fetch user --field username
+	[[ -n $user ]] || fail "$label has no username"
+}
+
+list=$(rbw list --fields folder,name,user,id) || fail "rbw list failed"
+[[ -n $list ]] || fail "rbw list returned no items"
+mapfile -t rows < <(sort -f <<<"$list")
+
+# id is the last column, so tabs in names cannot shift it
+declare -A count
+ids=() labels=() users=()
+for row in "${rows[@]}"; do
+	ids+=("${row##*$'\t'}")
+	rest=${row%$'\t'*}
+	users+=("${rest##*$'\t'}")
+	rest=${rest%$'\t'*}
+	folder=${rest%%$'\t'*}
+	label="${folder:+$folder/}${rest#*$'\t'}"
+	labels+=("$label")
+	count[$label]=$((${count[$label]:-0} + 1))
+done
+display=()
+for i in "${!labels[@]}"; do
+	label=${labels[i]}
+	display+=("$label")
+	[[ ${count[$label]} != 1 ]] && display[i]+="  [${users[i]}]"
+done
+
+idx=$(printf '%s\n' "${display[@]}" | rofi -dmenu -i -no-custom -format i -config "$rasi" -p 'vault' -mesg "$help" \
+	-kb-custom-1 Alt+Return -kb-custom-2 Alt+a -kb-custom-3 Alt+n \
+	-kb-custom-4 Alt+P -kb-custom-5 Alt+N -kb-custom-6 Alt+C -kb-custom-7 Alt+U)
+rc=$?
+((rc == 1)) && exit 0
+[[ $idx =~ ^[0-9]+$ ]] && ((idx < ${#ids[@]})) || fail "rofi returned no valid row (exit $rc)"
+id=${ids[idx]}
+label=${labels[idx]}
+
+case $rc in
+0 | 10) password && sleep 0.2 && type_text "$pass" ;;
+11)
+	username
+	password
+	sleep 0.2
+	type_text "$user"
+	wtype -P Tab -s 50 -p Tab
+	type_text "$pass"
+	;;
+12) username && sleep 0.2 && type_text "$user" ;;
+13) password && copy "$pass" password ;;
+14) username && copy "$user" username ;;
+15)
+	fetch notes --field notes
+	[[ -n $notes ]] || fail "$label has no notes"
+	copy "$notes" notes
+	;;
+16)
+	fetch url --field uris
+	url=${url%%$'\n'*}
+	[[ -n $url ]] || fail "$label has no URL"
+	xdg-open "$url" >/dev/null 2>&1 &
+	;;
+*) fail "unexpected rofi exit $rc" ;;
+esac

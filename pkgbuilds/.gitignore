@@ -1,0 +1,4 @@
+# makepkg output: src/, pkg/, git source clones, packages, logs
+/*/*/
+*.pkg.tar*
+*.log

@@ -1,6 +1,6 @@
 function borg --wraps borg
-    if command -q pass
-        BORG_PASSCOMMAND="pass show server/cord/borgbackup" command borg $argv
+    if command -q vw-get
+        BORG_PASSCOMMAND="vw-get 'server/cord/cord borg backup'" command borg $argv
     else
         command borg $argv
     end
