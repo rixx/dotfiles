@@ -1,0 +1,34 @@
+#!/bin/sh
+# Hibernate early on low battery when nobody is using the laptop, run every
+# 2 minutes by battery-idle-hibernate.timer. upower's last-resort hibernate
+# at 4% is too late to reliably write a large image (2026-12-05: hibernate
+# at 2%, image lost).
+# Rules: on battery and idle >= 60 min at <= 10%, or idle >= 30 min at <= 5%.
+# Idle comes from logind's IdleHint, which swayidle sets after 30 minutes
+# without input (sway/conf.d/startup.conf: idlehint 1800). Idle time counts
+# from the later of the last input and the last resume, so a resume without
+# input does not hibernate again right away.
+BAT=/sys/class/power_supply/BAT1
+HINT_DELAY=1800
+
+[ "$(cat /sys/class/power_supply/ACAD/online)" = 1 ] && exit 0
+cap=$(cat $BAT/capacity)
+[ "$cap" -le 10 ] || exit 0
+
+session=$(loginctl show-user rixx -p Display --value 2>/dev/null)
+[ -n "$session" ] || exit 0
+[ "$(loginctl show-session "$session" -p IdleHint --value)" = yes ] || exit 0
+hint_us=$(loginctl show-session "$session" -p IdleSinceHint --value)
+idle_start=$(( hint_us / 1000000 - HINT_DELAY ))
+
+for unit in systemd-suspend systemd-hibernate systemd-suspend-then-hibernate systemd-hybrid-sleep; do
+    t=$(systemctl show -p InactiveEnterTimestamp --value --timestamp=unix "$unit.service")
+    t=${t#@}
+    [ -n "$t" ] && [ "$t" -gt "$idle_start" ] && idle_start=$t
+done
+
+idle=$(( $(date +%s) - idle_start ))
+if { [ "$idle" -ge 3600 ] && [ "$cap" -le 10 ]; } || { [ "$idle" -ge 1800 ] && [ "$cap" -le 5 ]; }; then
+    echo "battery ${cap}%, idle ${idle}s: hibernating"
+    systemctl hibernate
+fi

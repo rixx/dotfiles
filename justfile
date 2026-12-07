@@ -60,7 +60,7 @@ crontab force="":
         exit 0
     fi
     diff -u --label installed --label repo "$installed" crontab || true
-    if [[ "{{ force }}" != "force" ]]; then
+    if [[ "{{ force }}" != "force" ]] && grep -q '^<' <(diff "$installed" crontab); then
         echo "installed crontab differs; copy wanted lines into ./crontab, or run 'just crontab force'" >&2
         exit 1
     fi
@@ -203,6 +203,25 @@ install-gui:
         doit sudo install -Dm644 hibernate/sleep-debug.conf /etc/systemd/system/systemd-suspend-then-hibernate.service.d/debug.conf
         doit sudo systemctl daemon-reload
     fi
+    # Timer-driven scripts: heartbeat log for sleep debugging
+    # (hibernate/sleep-heartbeat), early hibernate on low battery when idle
+    # (hibernate/battery-idle-hibernate).
+    for name in sleep-heartbeat battery-idle-hibernate; do
+        timer_dirty=0
+        if ! cmp -s "hibernate/$name" "/usr/local/bin/$name"; then
+            doit sudo install -Dm755 "hibernate/$name" "/usr/local/bin/$name"
+        fi
+        for unit in "$name.service" "$name.timer"; do
+            if ! cmp -s "hibernate/$unit" "/etc/systemd/system/$unit"; then
+                doit sudo install -Dm644 "hibernate/$unit" "/etc/systemd/system/$unit"
+                timer_dirty=1
+            fi
+        done
+        if [[ "$timer_dirty" == 1 ]]; then
+            doit sudo systemctl daemon-reload
+            doit sudo systemctl enable --now "$name.timer"
+        fi
+    done
     if ! cmp -s hibernate/sysctl.conf /etc/sysctl.d/90-swappiness.conf; then
         doit sudo install -Dm644 hibernate/sysctl.conf /etc/sysctl.d/90-swappiness.conf
         doit sudo sysctl -q -p /etc/sysctl.d/90-swappiness.conf

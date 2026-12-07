@@ -8,7 +8,7 @@ LOG=/var/log/sleep-debug.log
 [ "$1" = pre ] && echo 1 > /sys/power/pm_debug_messages 2>/dev/null
 
 {
-    echo "=== $(date -Is) $1 $2"
+    echo "=== $(date -Is) $1 $2 action=${SYSTEMD_SLEEP_ACTION:-unset}"
     echo "uptime=$(cut -d' ' -f1 /proc/uptime) rtc_since_epoch=$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)"
     echo "rtc_wakealarm=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null)"
     echo "battery=$(cat /sys/class/power_supply/BAT1/capacity 2>/dev/null) ac=$(cat /sys/class/power_supply/ACAD/online 2>/dev/null)"
@@ -16,5 +16,30 @@ LOG=/var/log/sleep-debug.log
     echo "wakeup_sources (nonzero event_count):"
     awk 'NR == 1 { next } $3 != 0 { printf "  %-28s active=%s events=%s wakeups=%s expires=%s\n", $1, $2, $3, $4, $5 }' \
         /sys/kernel/debug/wakeup_sources 2>/dev/null
+    # Hibernation needs free swap for the image on top of whatever is
+    # already swapped out; a full swapfile fails with "Cannot get swap
+    # writer" and systemd falls back to suspend (2026-12-03).
+    echo "power: disk=$(cat /sys/power/disk) image_size=$(cat /sys/power/image_size) resume=$(cat /sys/power/resume) resume_offset=$(cat /sys/power/resume_offset)"
+    echo "meminfo (kB):"
+    awk '/^(MemTotal|MemAvailable|Active\(anon\)|Inactive\(anon\)|Shmem|SwapTotal|SwapFree|SwapCached):/ { printf "  %-16s %s\n", $1, $2 }' /proc/meminfo
+    echo "swaps:"
+    sed 's/^/  /' /proc/swaps
+    echo "top processes by rss+swap (kB):"
+    gawk '
+        BEGINFILE { name = ""; rss = 0; swap = 0 }
+        /^Name:/   { name = $2 }
+        /^VmRSS:/  { rss = $2 }
+        /^VmSwap:/ { swap = $2 }
+        ENDFILE {
+            if (rss + swap > 0) {
+                split(FILENAME, p, "/")
+                printf "%d %d %d %d %s\n", rss + swap, rss, swap, p[3], name
+            }
+        }
+    ' /proc/[0-9]*/status 2>/dev/null | sort -rn | head -n 15 |
+        while read -r total rss swap pid name; do
+            args=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-160)
+            printf "  rss=%-9s swap=%-9s pid=%-8s %s\n" "$rss" "$swap" "$pid" "${args:-$name}"
+        done
 } >> "$LOG" 2>&1
 sync

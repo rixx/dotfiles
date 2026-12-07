@@ -1,0 +1,28 @@
+#!/bin/sh
+# Heartbeat for sleep debugging, run every 5 minutes by sleep-heartbeat.timer.
+# One line per beat. A gap between lines means userspace was not running
+# (suspended, hibernated, or hung inside the suspend path); the battery
+# values on either side of a gap give the drain rate during it. Regular
+# lines with the lid closed mean the machine stayed awake (2026-12-03:
+# 98% at 04:03 after a failed hibernate, empty by morning, no record why).
+LOG=/var/log/sleep-heartbeat.log
+BAT=/sys/class/power_supply/BAT1
+STATS=/sys/power/suspend_stats
+
+r() { cat "$1" 2>/dev/null || echo "?"; }
+
+printf '%s up=%s bat=%s status=%s charge_uAh=%s current_uA=%s ac=%s lid=%s suspend_ok=%s suspend_fail=%s last_hw_sleep_us=%s total_hw_sleep_us=%s\n' \
+    "$(date -Is)" \
+    "$(cut -d' ' -f1 /proc/uptime)" \
+    "$(r $BAT/capacity)" \
+    "$(r $BAT/status)" \
+    "$(r $BAT/charge_now)" \
+    "$(r $BAT/current_now)" \
+    "$(r /sys/class/power_supply/ACAD/online)" \
+    "$(awk '{print $2}' /proc/acpi/button/lid/LID0/state 2>/dev/null)" \
+    "$(r $STATS/success)" \
+    "$(r $STATS/fail)" \
+    "$(r $STATS/last_hw_sleep)" \
+    "$(r $STATS/total_hw_sleep)" \
+    >> "$LOG"
+sync "$LOG"

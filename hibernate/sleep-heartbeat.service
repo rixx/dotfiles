@@ -1,0 +1,6 @@
+[Unit]
+Description=Record battery and suspend state for sleep debugging
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sleep-heartbeat

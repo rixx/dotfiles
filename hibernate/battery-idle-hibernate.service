@@ -1,0 +1,6 @@
+[Unit]
+Description=Hibernate on low battery when idle
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/battery-idle-hibernate
