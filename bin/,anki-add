@@ -18,6 +18,10 @@ usage:
   ,anki-add --search ""            # every note in the deck
   ,anki-add --weak                 # notes with Again/Hard in the last 3 days
   ,anki-add --weak 7               # ... in the last 7 days
+  ,anki-add --oneway Regierung kormány   # one card only: front asks, back answers
+  ,anki-add --split kormány Regierung Lenkrad
+                                   # keep "kormány" -> all meanings as one card,
+                                   # ask each meaning -> "kormány" on its own card
 
 Search before adding: a word may appear both alone and inside a phrase,
 but the existing notes show what is already covered.
@@ -35,6 +39,7 @@ import urllib.request
 
 URL = "http://localhost:8765"
 MODEL = "Einfach (und die umgekehrte Richtung)"
+ONEWAY_MODEL = "Einfach"
 
 
 def invoke(action, **params):
@@ -42,6 +47,16 @@ def invoke(action, **params):
     try:
         with urllib.request.urlopen(URL, body) as response:
             data = json.load(response)
+    except urllib.error.HTTPError as e:
+        # AnkiConnect itself only sends 400, 403 and 500 as error status
+        # (web.py of the add-on). Any other status comes from a different
+        # service that holds the port.
+        if e.code in (400, 403, 500):
+            sys.exit(f"AnkiConnect refused the request: HTTP {e.code} {e.reason}")
+        sys.exit(
+            f"{URL} answered HTTP {e.code} {e.reason}: another service is "
+            "listening on the AnkiConnect port. Stop it, then restart Anki."
+        )
     except urllib.error.URLError as e:
         sys.exit(f"AnkiConnect not reachable at {URL} (is Anki open?): {e.reason}")
     except json.JSONDecodeError:
@@ -128,6 +143,74 @@ def weak(deck, days):
     print(f"{len(rows)} of {len(notes)} reviewed note(s) had Again/Hard", file=sys.stderr)
 
 
+def split(deck, front, meanings, tags):
+    # Turns the two-direction note FRONT into a one-way note (its first
+    # card keeps id and review history, the reverse card is deleted) and
+    # adds one one-way note per meaning that asks for FRONT.
+    if len(meanings) < 2:
+        sys.exit("--split needs at least two meanings")
+    ids = invoke("findNotes", query=f'"deck:{deck}"')["result"]
+    notes = invoke("notesInfo", notes=ids)["result"] if ids else []
+    matches = [
+        n
+        for n in notes
+        if n["modelName"] == MODEL
+        and normalize(n["fields"]["Vorderseite"]["value"]) == normalize(front)
+    ]
+    if len(matches) != 1:
+        sys.exit(
+            f"expected one two-direction note with front {front!r}, found {len(matches)}"
+        )
+    note = matches[0]
+    fields = {name: field["value"] for name, field in note["fields"].items()}
+    questions = existing_questions(deck)
+    # The note's own back stops being a question once it is one-way.
+    questions.pop(normalize(fields["Rückseite"]), None)
+    clashes = [m for m in meanings if normalize(m) in questions]
+    if len({normalize(m) for m in meanings}) != len(meanings):
+        sys.exit("the same meaning is listed twice")
+    if clashes:
+        for meaning in clashes:
+            print(
+                f"refused: {meaning} (already asked by: {questions[normalize(meaning)]})",
+                file=sys.stderr,
+            )
+        sys.exit(1)
+    invoke(
+        "updateNoteModel",
+        note={
+            "id": note["noteId"],
+            "modelName": ONEWAY_MODEL,
+            "fields": fields,
+            "tags": note["tags"],
+        },
+    )
+    print(f"= {fields['Vorderseite']} | {fields['Rückseite']} (one-way now)")
+    data = invoke(
+        "addNotes",
+        notes=[
+            {
+                "deckName": deck,
+                "modelName": ONEWAY_MODEL,
+                "fields": {"Vorderseite": meaning, "Rückseite": fields["Vorderseite"]},
+                "options": {"allowDuplicate": False, "duplicateScope": "deck"},
+                "tags": tags,
+            }
+            for meaning in meanings
+        ],
+    )
+    failed = 0
+    for meaning, note_id in zip(meanings, data["result"] or [None] * len(meanings)):
+        if note_id:
+            print(f"+ {meaning} | {fields['Vorderseite']}")
+        else:
+            failed += 1
+            print(f"skipped (duplicate?): {meaning}", file=sys.stderr)
+    if data["error"]:
+        print(f"AnkiConnect: {data['error']}", file=sys.stderr)
+    sys.exit(1 if failed else 0)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -136,6 +219,18 @@ def main():
         "front", nargs="?", help="front side, or - to read TSV from stdin"
     )
     parser.add_argument("back", nargs="?")
+    parser.add_argument("more", nargs="*", help="further meanings, with --split")
+    parser.add_argument(
+        "--oneway",
+        action="store_true",
+        help=f'use note type "{ONEWAY_MODEL}": one card, front asks, back answers',
+    )
+    parser.add_argument(
+        "--split",
+        metavar="FRONT",
+        help="make the note FRONT one-way and add a one-way note per meaning "
+        "(positional arguments) that asks for FRONT",
+    )
     parser.add_argument("--deck", default="Ungarisch")
     parser.add_argument("--tag", action="append", default=[])
     parser.add_argument(
@@ -166,6 +261,12 @@ def main():
     if args.search is not None:
         search(args.deck, args.search)
         return
+    if args.split is not None:
+        meanings = [m for m in (args.front, args.back, *args.more) if m is not None]
+        split(args.deck, args.split, meanings, args.tag)
+        return
+    if args.more:
+        parser.error("more than two sides given; only --split takes several")
     if args.front is None:
         parser.error("front side missing")
 
@@ -189,9 +290,11 @@ def main():
     accepted = []
     failed = 0
     for front, back in pairs:
+        # A one-way note only asks its front; its back may repeat a question.
+        asked = (("front", front),) if args.oneway else (("front", front), ("back", back))
         clashes = [
             (name, questions[normalize(side)])
-            for name, side in (("front", front), ("back", back))
+            for name, side in asked
             if normalize(side) in questions
         ]
         if clashes:
@@ -203,7 +306,7 @@ def main():
                 )
             continue
         accepted.append((front, back))
-        for side in (front, back):
+        for _, side in asked:
             questions[normalize(side)] = f"{front} | {back} (this batch)"
     if not accepted:
         sys.exit(1)
@@ -211,7 +314,7 @@ def main():
     notes = [
         {
             "deckName": args.deck,
-            "modelName": MODEL,
+            "modelName": ONEWAY_MODEL if args.oneway else MODEL,
             "fields": {"Vorderseite": front, "Rückseite": back},
             "options": {"allowDuplicate": False, "duplicateScope": "deck"},
             "tags": args.tag,
