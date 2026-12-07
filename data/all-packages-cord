@@ -80,6 +80,7 @@ kanri-bin
 kanshi
 kitty
 kitty-terminfo
+koreader-bin
 kubectl
 less
 libfido2
@@ -126,7 +127,6 @@ pandoc-cli
 papirus-icon-theme
 parallel
 pass
-passff-host
 pavucontrol
 perl-image-exiftool
 pipewire-alsa
@@ -141,6 +141,7 @@ powertop
 prettier
 prusa-slicer
 puddletag
+pwgen
 pyright
 python-discogs-client
 python-langdetect
@@ -149,12 +150,12 @@ python-llfuse
 python-standard-aifc
 python-standard-sunau
 python-uv
-qtpass
 r-quick-share-bin
 rarcrack
+rbw-desktop
+rbw-ng
 reflector
 rofi
-rofi-pass-wayland-git
 rofimoji
 rsync
 ruby-bundler
