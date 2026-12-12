@@ -153,6 +153,7 @@ install-gui:
     link kde/kdeglobals .config/kdeglobals
     conflink mimeapps.list
     link mimeapps.list .local/share/applications/mimeapps.list
+    link applications/io.github.timothefcn.RbwDesktop.desktop .local/share/applications/io.github.timothefcn.RbwDesktop.desktop
     link user-dirs.dirs .config/user-dirs.dirs
 
     # Systemd user services (desktop-related)
