@@ -77,6 +77,14 @@ def direct_requirements(path):
     return requirements
 
 
+def non_index_packages(path):
+    """Packages installed from git, a path or a URL: PyPI versions say nothing about them."""
+    data = tomllib.loads(path.read_text())
+    names = {canonical(n) for n in data.get("tool", {}).get("uv", {}).get("sources", {})}
+    names |= {name for name, (dep, _) in direct_requirements(path).items() if Requirement(dep).url}
+    return names
+
+
 def outdated_packages(directory):
     result = uv(
         "pip", "list", "--outdated", "--format=json",
@@ -105,7 +113,8 @@ def cmd_outdated(args):
     path = find_pyproject()
     requirements = direct_requirements(path)
     outdated = outdated_packages(path.parent)
-    hits = sorted(outdated.keys() if args else outdated.keys() & requirements.keys())
+    candidates = outdated.keys() if args else outdated.keys() & requirements.keys()
+    hits = sorted(candidates - non_index_packages(path))
     if not hits:
         print("✓ every direct dependency is at its latest release.")
         return
